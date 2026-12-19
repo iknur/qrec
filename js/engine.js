@@ -50,9 +50,9 @@ export function transcribe(audio, onEvent) {
   return call('asr', { cmd: 'transcribe', audio: a, model: settings.asrModel, device: settings.device }, onEvent, [a.buffer]);
 }
 
-export function recognizePhonemes(audio, onEvent) {
+export function recognizePhonemes(audio, onEvent, { withLogp = false } = {}) {
   const a = new Float32Array(audio);
-  return call('ph', { cmd: 'phonemes', audio: a, device: settings.device }, onEvent, [a.buffer]);
+  return call('ph', { cmd: 'phonemes', audio: a, device: settings.device, withLogp }, onEvent, [a.buffer]);
 }
 
 export function preload(what, onEvent) {

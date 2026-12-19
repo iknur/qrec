@@ -8,6 +8,10 @@ import { buildReference, analyze } from './core/analysis.js';
 import { SECONDS_PER_FRAME } from './core/muaalem.js';
 import { RULE_INFO } from './core/rules.js';
 import { LESSONS, LEGEND } from './lessons.js';
+import {
+  LETTERS, GROUPS, ABC_LESSONS, letterDrills, expandDrill, formsOf, sifatOf, item,
+} from './core/alphabet.js';
+import { checkDrill, identifyLetter, identifyVowel } from './core/letters.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -120,6 +124,8 @@ const routes = {
   asr: pageAsr,
   check: pageCheck,
   learn: pageLearn,
+  abc: pageAbc,
+  letter: pageLetter,
   history: pageHistory,
   about: pageAbout,
 };
@@ -132,7 +138,8 @@ function route() {
   const [path, query] = hash.split('?');
   const [name, arg] = path.split('/');
   const params = new URLSearchParams(query || '');
-  $$('nav.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.r === (name || '')));
+  const tab = name === 'letter' ? 'abc' : name || '';
+  $$('nav.tabs a').forEach((a) => a.classList.toggle('active', a.dataset.r === tab));
   const fn = routes[name] || pageHome;
   view.innerHTML = '';
   window.scrollTo(0, 0);
@@ -152,6 +159,7 @@ function pageHome() {
   <div class="cards">
     <a class="card" href="#/check"><div class="ic">🎙️</div><h3>Проверка чтения</h3><p>Выберите суру или аяты, прочитайте вслух — приложение отметит пропущенные слова, ошибки в буквах, огласовках, маддах, гунне, ихфа, калькале.</p></a>
     <a class="card" href="#/asr"><div class="ic">📝</div><h3>Распознавание речи</h3><p>Арабская и кораническая речь в текст (Whisper). Определение суры и аята по записи.</p></a>
+    <a class="card" href="#/abc"><div class="ic">🔤</div><h3>Азбука</h3><p>Курс основ: 28 букв, махрадж, огласовки, сукун, шадда. Произнесите букву или слог — приложение проверит звук и огласовку.</p></a>
     <a class="card" href="#/learn"><div class="ic">📖</div><h3>Уроки таджвида</h3><p>Махрадж, сыфат, нун и мим сакин, мадды, калькаля, тафхим, вакф — с примерами для самопроверки.</p></a>
     <a class="card" href="#/history"><div class="ic">📈</div><h3>Мой прогресс</h3><p>История проверок и результаты по сурам.</p></a>
   </div>
@@ -580,6 +588,257 @@ function pageHistory() {
   });
 }
 
+// -------------------------------------------------------------------- abc
+// Alphabet course: letters, syllable drills checked by voice.
+
+let LETTER_EX = null;
+async function letterExamples() {
+  if (!LETTER_EX) LETTER_EX = fetch('data/letters.json').then((r) => r.json()).catch(() => ({}));
+  return LETTER_EX;
+}
+const wbwUrl = ([s, a, w]) => `https://audio.qurancdn.com/wbw/${String(s).padStart(3, '0')}_${String(a).padStart(3, '0')}_${String(w).padStart(3, '0')}.mp3`;
+
+function exampleOf(ex, it) {
+  const l = LETTERS[it.li];
+  if (it.kind === 'name') {
+    const m = ex.names?.[l.c];
+    return m ? { url: audioUrl(m[0], m[1], settings.reciter), label: `${surahTitle(m[0])}, ${m[0]}:${m[1]}` } : null;
+  }
+  const e = ex[l.c]?.[`${it.kind}_${it.v}`] || ex[l.c]?.[`${it.kind}_a`];
+  return e ? { url: wbwUrl(e), label: `${e[3]} (${e[0]}:${e[1]})`, word: e[3] } : null;
+}
+
+// progress: best score per drill
+const abcProgress = {
+  get() { try { return JSON.parse(localStorage.getItem('qrec.abc') || '{}'); } catch { return {}; } },
+  set(key, score) {
+    const p = this.get();
+    p[key] = Math.max(p[key] || 0, score);
+    localStorage.setItem('qrec.abc', JSON.stringify(p));
+  },
+  letter(li) {
+    const p = this.get();
+    const v = Object.entries(p).filter(([k]) => k.startsWith(`L${li}:`)).map(([, x]) => x);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+  },
+};
+
+/** One drill row: syllables, example audio, recorder, per-syllable verdict. */
+async function drillWidget(container, drill, key) {
+  const ex = await letterExamples();
+  const best = abcProgress.get()[key];
+  container.innerHTML = `
+    <div class="drill">
+      <div class="drill-head"><b>${esc(drill.title)}</b>${best != null ? `<span class="badge ${best >= 90 ? 'good' : best >= 60 ? 'mid' : 'bad'}">${best}%</span>` : ''}</div>
+      <div class="syl-row" dir="rtl">${drill.items.map((it, k) => {
+        const e = exampleOf(ex, it);
+        return `<button class="syl" data-k="${k}" ${e ? `title="Пример из Корана: ${esc(e.label)}"` : 'title="Нет примера"'}><span class="ar">${esc(it.t)}</span>${e ? '<small>🔊</small>' : ''}</button>`;
+      }).join('')}</div>
+      <div class="drill-ctl"><div class="d-rec"></div></div>
+      <div class="status" hidden></div>
+      <div class="drill-res"></div>
+    </div>`;
+  const st = statusLine($('.status', container));
+  const out = $('.drill-res', container);
+  $$('.syl', container).forEach((b) => (b.onclick = () => {
+    const e = exampleOf(ex, drill.items[+b.dataset.k]);
+    if (!e) return;
+    stopPlayback();
+    const el = playUrl(e.url);
+    el.onerror = () => toast('Не удалось загрузить пример (нужен интернет)');
+    if (e.word) toast(`Пример: ${e.label}`, 2000);
+  }));
+  const w = recorderWidget($('.d-rec', container), async (raw) => {
+    const { audio, offset } = trimSilence(raw);
+    st.set('Подготовка…');
+    out.innerHTML = '';
+    try {
+      const dec = await recognizePhonemes(audio, (m) => st.event(m), { withLogp: true });
+      const res = checkDrill(dec.lp, drill.items);
+      st.hide();
+      abcProgress.set(key, res.score);
+      const secs = (f) => Math.max(0, offset + (f - (dec.lp.offset || 0)) * SECONDS_PER_FRAME);
+      $$('.syl', container).forEach((b, k) => {
+        const r = res.items[k];
+        b.classList.remove('st-ok', 'st-warn', 'st-error');
+        b.classList.add(r.status === 'ok' ? 'st-ok' : r.status === 'warn' ? 'st-warn' : 'st-error');
+      });
+      const bad = res.items.map((r, k) => [r, k]).filter(([r]) => r.status !== 'ok');
+      out.innerHTML = `
+        <div class="drill-sum"><b class="${res.score >= 90 ? 'st-ok' : res.score >= 60 ? 'st-warn' : 'st-error'}">${res.score}%</b>
+          ${bad.length ? '' : '<span class="ok-msg">Все слоги прочитаны верно!</span>'}
+          <button class="btn ghost tiny" data-my="all">▶ Моя запись</button></div>
+        ${bad.length ? `<ul class="issues">${bad.map(([r, k]) => `
+          <li><span class="ar word ${r.status === 'warn' ? 'st-warn' : 'st-error'}">${esc(r.t)}</span>
+            ${r.heardT ? `<span class="muted small">→ слышно</span> <span class="ar word">${esc(r.heardT)}</span>` : ''}
+            ${r.msgs.map((m) => `<div class="issue ${r.status === 'warn' ? 'warn' : 'error'}">${esc(m)}</div>`).join('')}
+            <button class="btn ghost tiny" data-my="${k}">▶ как я прочитал</button>
+            <a class="small" href="#/letter/${r.li + 1}">о букве ${esc(LETTERS[r.li].c)} →</a>
+          </li>`).join('')}</ul>` : ''}
+        <details class="debug"><summary>Фонетика</summary><div class="muted small">Распознано:</div><div class="ar mono">${esc(dec.text) || '—'}</div></details>`;
+      $$('[data-my]', out).forEach((b) => (b.onclick = () => {
+        if (b.dataset.my === 'all') return playSamples(raw);
+        const r = res.items[+b.dataset.my];
+        playSamples(raw, secs(r.f0) - 0.05, secs(r.f1) + 0.1);
+      }));
+    } catch (e) {
+      console.error(e);
+      st.set('Ошибка: ' + e.message, 0);
+    }
+  }, { label: 'Читать' });
+  return w;
+}
+
+const GRID_LABEL = { 'ح': 'ха (ḥ)', 'خ': 'ха (х)', 'ه': 'ха (h)' };
+function alphabetGrid() {
+  return `<div class="abc-grid" dir="rtl">${LETTERS.map((l) => {
+    const p = abcProgress.letter(l.i);
+    return `<a class="abc-cell${p != null ? (p >= 90 ? ' good' : p >= 60 ? ' mid' : ' bad') : ''}" href="#/letter/${l.i + 1}" title="${esc(l.ru)}"><span class="ar">${esc(l.c)}</span><small>${esc(GRID_LABEL[l.c] || l.ru)}</small></a>`;
+  }).join('')}</div>`;
+}
+
+function pageAbc(id) {
+  if (id) return pageAbcLesson(id);
+  view.innerHTML = `
+    <h1>Азбука</h1>
+    <p class="muted">Основы чтения: буквы, их места выхода (махрадж), огласовки, сукун и шадда. Каждое упражнение можно прочитать вслух — приложение проверит каждый слог: какая буква прозвучала и с какой огласовкой.</p>
+    <div class="lessons">${ABC_LESSONS.map((l, i) => `
+      <a class="lesson-card" href="#/abc/${l.id}"><span class="n">${i + 1}</span><div><b>${esc(l.title)}</b><div class="muted small">${esc(l.short)}</div></div></a>`).join('')}
+    </div>
+    <h2>Буквы</h2>
+    ${alphabetGrid()}
+    <section class="panel" id="ident">
+      <h2>Какую букву я произнёс?</h2>
+      <p class="muted small">Произнесите одну букву — приложение покажет, какие буквы оно услышало. Удобно для проверки трудных звуков (ح، ع، ص، ض، ط، ظ، ق).</p>
+      <div class="row">
+        <label>Как произносите:
+          <select id="id-kind">
+            <option value="short:a">с фатхой: بَ</option>
+            <option value="short:i">с кясрой: بِ</option>
+            <option value="short:u">с даммой: بُ</option>
+            <option value="sukun:a">с сукуном после хамзы: أَبْ</option>
+            <option value="long:a">с долгим «а»: بَا</option>
+            <option value="name:">название буквы: بَاء</option>
+          </select>
+        </label>
+      </div>
+      <div id="id-rec"></div>
+      <div class="status" id="id-st" hidden></div>
+      <div id="id-out"></div>
+    </section>
+    <div class="note">${NOTICE_SHORT}</div>`;
+  const st = statusLine($('#id-st'));
+  const sel = $('#id-kind');
+  sel.value = localStorage.getItem('qrec.identKind') || 'short:a';
+  sel.onchange = () => localStorage.setItem('qrec.identKind', sel.value);
+  const w = recorderWidget($('#id-rec'), async (raw) => {
+    const { audio } = trimSilence(raw);
+    const [kind, v] = sel.value.split(':');
+    st.set('Подготовка…');
+    $('#id-out').innerHTML = '';
+    try {
+      const dec = await recognizePhonemes(audio, (m) => st.event(m), { withLogp: true });
+      st.hide();
+      const top = identifyLetter(dec.lp, kind, v || 'a');
+      const l = LETTERS[top[0].li];
+      const vow = kind === 'name' ? [] : identifyVowel(dec.lp, kind, l.i, v || 'a');
+      const shown = top.filter((x, i) => i < 3 && (i === 0 || x.p >= 0.05));
+      $('#id-out').innerHTML = `
+        <div class="ident-res">
+          ${shown.map((x, i) => {
+            const L = LETTERS[x.li];
+            return `<a class="ident ${i ? '' : 'top'}" href="#/letter/${L.i + 1}"><span class="ar">${esc(kind === 'name' ? L.c : item(kind, L.c, v || 'a').t)}</span><b>${Math.round(x.p * 100)}%</b><small>${esc(L.ru)}</small></a>`;
+          }).join('')}
+        </div>
+        ${top[0].p < 0.6 ? '<p class="muted small">Модель не уверена: попробуйте произнести чётче или записать ещё раз.</p>' : ''}
+        ${vow.length ? `<p class="small">Огласовка: <b>${esc(vow[0].label)}</b> <span class="muted">(${Math.round(vow[0].p * 100)}%)</span></p>` : ''}
+        <div class="row"><button class="btn ghost tiny" id="id-play">▶ Моя запись</button>
+        <span class="muted small">Распознано: <span class="ar">${esc(dec.text) || '—'}</span></span></div>`;
+      $('#id-play').onclick = () => playSamples(raw);
+    } catch (e) {
+      st.set('Ошибка: ' + e.message, 0);
+    }
+  }, { label: 'Произнести' });
+  return () => w.cancel();
+}
+
+function pageAbcLesson(id) {
+  const k = ABC_LESSONS.findIndex((l) => l.id === id);
+  const l = ABC_LESSONS[k];
+  if (!l) { location.hash = '#/abc'; return; }
+  view.innerHTML = `
+    <a href="#/abc" class="back">← Азбука</a>
+    <article class="lesson">
+      <h1>${esc(l.title)}</h1>
+      ${l.html}
+      ${l.grid ? alphabetGrid() : ''}
+      ${l.forms ? `<table class="tbl forms"><tr><th>Буква</th><th>Отдельно</th><th>В начале</th><th>В середине</th><th>В конце</th></tr>${LETTERS.map((x) => {
+        const f = formsOf(x);
+        return `<tr><td><a href="#/letter/${x.i + 1}">${esc(x.ru)}</a></td>${f.map((y) => `<td class="ar">${esc(y)}</td>`).join('')}</tr>`;
+      }).join('')}</table>` : ''}
+      ${l.practice ? `<h3>Практика</h3><div class="practice">${l.practice.map(([s, a, t]) => `
+        <a class="btn ghost" href="#/check?s=${s}&from=${a}&to=${a}&mode=ayah"><span class="ar">${esc(t)}</span><span class="small">${esc(SURAH_RU[s - 1])}, ${s}:${a}</span></a>`).join('')}</div>` : ''}
+      ${l.link ? `<p><a href="#/learn/${l.link}">Подробнее в курсе таджвида →</a></p>` : ''}
+    </article>
+    ${l.drills?.length ? `<h2>Упражнения</h2><p class="muted small">Нажмите на слог, чтобы услышать слово из Корана с этим звуком. Затем нажмите «Читать» и произнесите слоги строки <b>справа налево с короткими паузами</b>.</p><div id="drills"></div>` : ''}
+    <div class="row nav-lessons">
+      ${k > 0 ? `<a class="btn ghost" href="#/abc/${ABC_LESSONS[k - 1].id}">← ${esc(ABC_LESSONS[k - 1].title)}</a>` : '<span></span>'}
+      ${k < ABC_LESSONS.length - 1 ? `<a class="btn ghost" href="#/abc/${ABC_LESSONS[k + 1].id}">${esc(ABC_LESSONS[k + 1].title)} →</a>` : '<a class="btn ghost" href="#/learn">Курс таджвида →</a>'}
+    </div>`;
+  const widgets = [];
+  const box = $('#drills');
+  if (box) {
+    l.drills.forEach((spec, i) => {
+      const d = document.createElement('div');
+      box.appendChild(d);
+      drillWidget(d, expandDrill(spec), `C${l.id}:${i}`).then((w) => widgets.push(w));
+    });
+  }
+  return () => widgets.forEach((w) => w.cancel());
+}
+
+function pageLetter(n) {
+  const l = LETTERS[(+n || 1) - 1];
+  if (!l) { location.hash = '#/abc'; return; }
+  const f = formsOf(l);
+  const prev = LETTERS[l.i - 1], next = LETTERS[l.i + 1];
+  const drills = letterDrills(l);
+  view.innerHTML = `
+    <a href="#/abc" class="back">← Азбука</a>
+    <article class="lesson letter-page">
+      <div class="letter-hero">
+        <div class="ar big-letter">${esc(l.c)}</div>
+        <div>
+          <h1>${esc(l.ru)} <span class="ar">${esc(l.ar)}</span></h1>
+          <div class="muted">Звук: ${esc(l.tr)}${l.heavy ? ' · твёрдая (тафхим)' : ''}${l.qal ? ' · калькаля' : ''}</div>
+          <div class="forms-row">${['отдельно', 'в начале', 'в середине', 'в конце'].map((t, i) => `<span><span class="ar">${esc(f[i])}</span><small>${t}</small></span>`).join('')}</div>
+        </div>
+      </div>
+      <h3>Махрадж — ${esc(GROUPS[l.g].ru.toLowerCase())}</h3>
+      <p>${esc(l.mk)}</p>
+      <h3>Как произносить</h3>
+      <p>${esc(l.tip)}</p>
+      <h3>Качества (сыфат)</h3>
+      <ul class="sifat">${sifatOf(l).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${!l.join ? '<p class="muted small">Эта буква не соединяется со следующей.</p>' : ''}
+    </article>
+    <h2>Упражнения</h2>
+    <p class="muted small">Нажмите на слог, чтобы услышать пример из Корана. Нажмите «Читать» и произнесите строку справа налево с короткими паузами — каждый слог будет проверен отдельно.</p>
+    <div id="drills"></div>
+    <div class="row nav-lessons">
+      ${prev ? `<a class="btn ghost" href="#/letter/${prev.i + 1}">← <span class="ar">${esc(prev.c)}</span> ${esc(prev.ru)}</a>` : '<span></span>'}
+      ${next ? `<a class="btn ghost" href="#/letter/${next.i + 1}">${esc(next.ru)} <span class="ar">${esc(next.c)}</span> →</a>` : ''}
+    </div>`;
+  const widgets = [];
+  const box = $('#drills');
+  drills.forEach((d) => {
+    const el = document.createElement('div');
+    box.appendChild(el);
+    drillWidget(el, d, `L${l.i}:${d.id}`).then((w) => widgets.push(w));
+  });
+  return () => widgets.forEach((w) => w.cancel());
+}
+
 // ---------------------------------------------------------------- lessons
 
 function pageLearn(id) {
@@ -604,6 +863,7 @@ function pageLearn(id) {
   view.innerHTML = `
     <h1>Уроки таджвида</h1>
     <p class="muted">Краткий курс основных правил чтения Корана (риваят Хафс от Асыма, тарик Шатыбия). К каждому уроку — аяты для самопроверки голосом.</p>
+    <a class="lesson-card abc-link" href="#/abc"><span class="n">🔤</span><div><b>Сначала — Азбука</b><div class="muted small">Если вы только начинаете: буквы, огласовки, сукун и шадда с проверкой каждого слога голосом.</div></div></a>
     <div class="lessons">${LESSONS.map((l, i) => `
       <a class="lesson-card" href="#/learn/${l.id}"><span class="n">${i + 1}</span><div><b>${esc(l.title)}</b><div class="muted small">${esc(l.short)}</div></div></a>`).join('')}
     </div>
@@ -647,6 +907,7 @@ function pageAbout() {
       <li><b>Проверка таджвида</b> — фонетическая CTC-модель <i>Muaalem-mini</i> (дистиллят модели Quran Muaalem, <code>obadx/muaalem-model-v3_2</code>, обученной на открытых данных), распознаёт звуки в «коранической фонетической записи», где видны длины маддов, гунна, ихфа, калькаля, сакт и имале.</li>
       <li><b>Эталон</b> — для каждого аята заранее построена фонетическая запись по правилам Хафса (библиотека <code>quran-transcript</code>) с разметкой правил таджвида.</li>
       <li>Распознанные звуки выравниваются с эталоном; расхождения объясняются по-русски с привязкой к правилу.</li>
+      <li><b>Азбука</b>: строка слогов выравнивается по эталону, затем для каждого слога сравниваются варианты — тот же слог со всеми 28 буквами и с разными огласовками; побеждает самый правдоподобный для модели.</li>
     </ol>
     <p>Звук обрабатывается только на вашем устройстве и никуда не отправляется.</p>
     <h3>Ограничения</h3>
@@ -669,7 +930,7 @@ function pageAbout() {
       <li>Фонетика и правила: <a href="https://github.com/obadx/quran-transcript" target="_blank" rel="noopener">quran-transcript</a> (obadx).</li>
       <li>Модель таджвида: <a href="https://huggingface.co/tifa613/itqan-muaalem-mini-onnx" target="_blank" rel="noopener">itqan-muaalem-mini-onnx</a> ← <a href="https://huggingface.co/sysofwan/hifzguide-muaalem-mini" target="_blank" rel="noopener">hifzguide-muaalem-mini</a> ← <a href="https://huggingface.co/obadx/muaalem-model-v3_2" target="_blank" rel="noopener">Quran Muaalem</a>; AGPL-3.0, данные Tadabur (CC BY-NC 4.0) — только некоммерческое использование.</li>
       <li>Распознавание: <a href="https://huggingface.co/tarteel-ai/whisper-base-ar-quran" target="_blank" rel="noopener">tarteel-ai/whisper-base-ar-quran</a> (Apache-2.0), ONNX: yaltaieh/whisper-base-ar-quran-onnx; <a href="https://huggingface.co/openai/whisper-small" target="_blank" rel="noopener">OpenAI Whisper</a> (MIT).</li>
-      <li>Образцы чтения: <a href="https://everyayah.com" target="_blank" rel="noopener">EveryAyah.com</a>.</li>
+      <li>Образцы чтения: <a href="https://everyayah.com" target="_blank" rel="noopener">EveryAyah.com</a>; пословное аудио для примеров в азбуке: <a href="https://quran.com" target="_blank" rel="noopener">quran.com</a>.</li>
       <li>Шрифт: Amiri Quran (SIL OFL 1.1).</li>
       <li>Библиотеки: transformers.js, onnxruntime-web (MIT / Apache-2.0).</li>
     </ul>

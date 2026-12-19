@@ -153,7 +153,10 @@ self.onmessage = async (ev) => {
         lp = await phonemeLogProbs(ort, phSession, fe, audio, onP);
       }
       const dec = ctcGreedy(lp);
-      post({ type: 'result', id, result: { ...dec, ms: performance.now() - t, device: phDevice } });
+      const result = { ...dec, ms: performance.now() - t, device: phDevice };
+      // drills (js/core/letters.js) score candidates on the raw log-probs
+      if (ev.data.withLogp) result.lp = lp;
+      self.postMessage({ type: 'result', id, result }, ev.data.withLogp ? [lp.logp.buffer] : []);
     } else if (cmd === 'preload') {
       const { what, model = 'quran', device = 'auto' } = ev.data;
       if (what === 'phonemes') await loadPhonemes(device, id);

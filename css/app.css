@@ -301,3 +301,66 @@ span.st-ok, span.st-warn, span.st-error { font-weight: 600; }
   h1 { font-size: 1.35rem; }
   .rec-btn { padding: 10px 16px; }
 }
+
+/* alphabet course */
+.abc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin: 10px 0 16px; }
+.abc-cell {
+  display: flex; flex-direction: column; align-items: center; text-decoration: none; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 2px 6px;
+}
+.abc-cell .ar { font-family: var(--ar); font-size: 1.9rem; line-height: 1; padding: .3em 0 .6em; }
+.abc-cell small { font-size: .7rem; color: var(--muted); direction: ltr; }
+.abc-cell.good { border-color: var(--ok); box-shadow: inset 0 -3px 0 var(--ok); }
+.abc-cell.mid { border-color: var(--warn); box-shadow: inset 0 -3px 0 var(--warn); }
+.abc-cell.bad { border-color: var(--err); box-shadow: inset 0 -3px 0 var(--err); }
+.abc-link { margin: 0 0 12px; }
+.abc-link .n { font-size: 1rem; }
+.lesson .abc-grid .ar { font-size: 1.9rem; line-height: 1; }
+.tbl.forms td.ar { text-align: center; font-family: var(--ar); font-size: 1.6rem; }
+
+.drill { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 10px 0; }
+.drill-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.badge { font-size: .8rem; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+.badge.good { background: var(--ok-bg); color: var(--ok); }
+.badge.mid { background: var(--warn-bg); color: var(--warn); }
+.badge.bad { background: var(--err-bg); color: var(--err); }
+.syl-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.syl {
+  display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 2px 10px 4px;
+  background: var(--bg); border: 2px solid var(--line); border-radius: 12px; cursor: pointer; color: var(--text);
+}
+.syl .ar { font-family: var(--ar); font-size: 2.1rem; line-height: 1; padding: .55em 0 .6em; }
+.syl small { font-size: .7rem; opacity: .6; }
+.syl.st-ok { border-color: var(--ok); background: var(--ok-bg); }
+.syl.st-warn { border-color: var(--warn); background: var(--warn-bg); }
+.syl.st-error { border-color: var(--err); background: var(--err-bg); }
+.drill-ctl { display: flex; align-items: center; gap: 8px; }
+.drill-sum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.drill-sum b { font-size: 1.2rem; }
+.drill .issues li { margin: 6px 0; }
+.drill .issues .ar.word { font-size: 1.6rem; }
+
+.letter-hero { display: flex; gap: 18px; align-items: center; }
+.lesson .big-letter { font-family: var(--ar); font-size: 5.5rem; line-height: 1; padding: .1em 0 .45em; min-width: 1.2em; text-align: center; color: var(--accent); }
+.letter-hero h1 { margin: .2em 0; }
+.lesson .letter-hero h1 .ar { font-size: 1.4em; font-family: var(--ar); font-weight: 400; margin-inline-start: .3em; }
+.forms-row { display: flex; gap: 14px; flex-wrap: wrap; direction: rtl; margin-top: 6px; }
+.forms-row > span { display: flex; flex-direction: column; align-items: center; }
+.lesson .forms-row .ar { font-family: var(--ar); font-size: 2rem; line-height: 1; padding: .3em 0 .55em; }
+.forms-row small { font-size: .7rem; color: var(--muted); direction: ltr; }
+.sifat { margin: 0; padding-inline-start: 1.2em; }
+
+.ident-res { display: flex; gap: 10px; direction: rtl; margin: 10px 0; flex-wrap: wrap; }
+.ident {
+  display: flex; flex-direction: column; align-items: center; text-decoration: none; color: var(--text);
+  border: 2px solid var(--line); border-radius: 14px; padding: 4px 14px 8px; min-width: 84px; background: var(--bg);
+}
+.ident.top { border-color: var(--accent); }
+.ident .ar { font-family: var(--ar); font-size: 2.6rem; line-height: 1; padding: .45em 0 .55em; }
+.ident small { color: var(--muted); direction: ltr; }
+
+@media (max-width: 560px) {
+  nav.tabs a { font-size: .64rem; }
+  .lesson .big-letter { font-size: 4.2rem; }
+  .letter-hero { gap: 10px; }
+}

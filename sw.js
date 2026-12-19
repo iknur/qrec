@@ -2,7 +2,7 @@
 // CDN libraries. Model weights are cached by the inference worker itself
 // (Cache Storage) and are not handled here.
 
-const VERSION = 'qrec-v2';
+const VERSION = 'qrec-v3';
 const SHELL = [
   './',
   'index.html',
@@ -14,6 +14,9 @@ const SHELL = [
   'js/audio.js',
   'js/quran.js',
   'js/lessons.js',
+  'js/core/alphabet.js',
+  'js/core/letters.js',
+  'data/letters.json',
   'js/core/analysis.js',
   'js/core/muaalem.js',
   'js/core/rules.js',
