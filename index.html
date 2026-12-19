@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Таджвид-помощник — распознавание и проверка чтения Корана</title>
+  <meta name="description" content="Распознавание коранической речи в браузере и проверка чтения по правилам таджвида. Работает офлайн, звук не покидает устройство.">
+  <meta name="theme-color" content="#0f5c4d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Таджвид">
+  <link rel="preload" href="fonts/AmiriQuran-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top">
+    <a href="#/" class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"> Таджвид-помощник</a>
+    <button id="install" class="btn small" hidden>Установить</button>
+  </header>
+  <main id="view" class="container"></main>
+  <nav class="tabs">
+    <a href="#/" data-r=""><span>🏠</span>Главная</a>
+    <a href="#/check" data-r="check"><span>🎙️</span>Проверка</a>
+    <a href="#/asr" data-r="asr"><span>📝</span>Распознать</a>
+    <a href="#/learn" data-r="learn"><span>📖</span>Уроки</a>
+    <a href="#/about" data-r="about"><span>⚙️</span>Ещё</a>
+  </nav>
+  <div id="toast" class="toast"></div>
+  <noscript>Для работы приложения нужен JavaScript.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "qrec-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node recitation-check.mjs" },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "onnxruntime-node": "1.30.0"
+  }
+}
